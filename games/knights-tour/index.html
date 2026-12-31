@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Knight's Tour</title>
+<meta name="description" content="Hop a little horse around the chessboard and visit every square exactly once.">
+<meta name="theme-color" content="#cfe8fa">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='84' font-size='84'>🐴</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Grandstander:wght@500..800&display=swap">
+
+<style>
+  :root {
+    --sky: #cfe8fa;
+    --hill: #b9dfae;
+    --hill-near: #a5d397;
+    --grass-light: #d3ecab;
+    --grass-dark: #aed583;
+    --turf-edge: #7a5136;
+    --water: #5bb4e0;
+    --water-light: #a9def5;
+    --buttercup: #ffd43b;
+    --buttercup-deep: #e0a800;
+    --berry: #bd2456;
+    --berry-deep: #8c1540;
+    --ink: #1c2e4a;
+    --ink-soft: #435674;
+    --paper: #ffffff;
+
+    --gutter: 10px;
+    --board-size: min(100vw - 2 * var(--gutter), max(100dvh - 352px, 220px), 640px);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    display: grid;
+    place-items: start center;
+    font-family: "Grandstander", ui-rounded, "Arial Rounded MT Bold", system-ui, sans-serif;
+    font-weight: 500;
+    line-height: 1.4;
+    color: var(--ink);
+    background:
+      radial-gradient(ellipse 75% 24vh at 12% 100%, var(--hill-near) 99.5%, transparent) fixed,
+      radial-gradient(ellipse 90% 32vh at 85% 100%, var(--hill) 99.5%, transparent) fixed,
+      var(--sky);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  h1, h2, p { margin: 0; }
+  h1, h2 { line-height: 1.1; font-weight: 800; }
+
+  button {
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  :focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+
+  /* ---------- Layout ---------- */
+
+  .game {
+    width: 100%;
+    max-width: 660px;
+    padding: 8px var(--gutter) max(12px, env(safe-area-inset-bottom));
+    display: grid;
+    gap: 8px;
+    justify-items: center;
+    grid-template-areas: "header" "levels" "progress" "board" "status" "controls";
+  }
+
+  .game > * { width: min(100vw - 2 * var(--gutter), 360px); }
+
+  .header   { grid-area: header; display: flex; align-items: center; justify-content: space-between; }
+  .levels   { grid-area: levels; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+  .progress { grid-area: progress; display: flex; align-items: baseline; justify-content: space-between; }
+  .board    { grid-area: board; width: var(--board-size); }
+  .status   { grid-area: status; }
+  .controls { grid-area: controls; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+  .header h1 { font-size: 1.75rem; }
+  .progress h2 { font-size: 1.2rem; }
+  .progress strong { font-size: 1.4rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+  /* ---------- Buttons ---------- */
+
+  .button {
+    min-height: 48px;
+    padding: 9px 18px 6px;
+    border: 0;
+    border-radius: 14px;
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: var(--ink);
+    background: var(--paper);
+    box-shadow: 0 4px 0 #9db9cf;
+  }
+
+  .button:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 #9db9cf; }
+  .button:disabled { color: #6b7c94; background: #e4eef6; box-shadow: none; cursor: default; }
+
+  .button-primary { color: #fff; background: var(--berry); box-shadow: 0 4px 0 var(--berry-deep); }
+  .button-primary:active:not(:disabled) { box-shadow: 0 1px 0 var(--berry-deep); }
+
+  .link-button {
+    min-height: 44px;
+    padding: 4px 0;
+    white-space: nowrap;
+    border: 0;
+    font-weight: 700;
+    background: none;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 4px;
+  }
+
+  /* ---------- Level picker ---------- */
+
+  .level {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    gap: 3px;
+    padding: 6px 0 3px;
+    border: 2px solid transparent;
+    border-radius: 12px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    background: none;
+  }
+
+  .level[aria-pressed="true"] { background: var(--paper); border-color: var(--ink); }
+  .level .thumbnail { width: 30px; height: 30px; border-radius: 4px; display: block; }
+
+  .level .badge {
+    position: absolute;
+    top: 0;
+    left: calc(50% + 6px);
+    width: 20px;
+    height: 20px;
+  }
+
+  /* ---------- Board ---------- */
+
+  .board {
+    position: relative;
+    height: var(--board-size);
+    margin-bottom: 8px;
+    display: grid;
+    grid-template: repeat(var(--size), 1fr) / repeat(var(--size), 1fr);
+    border-radius: 10px;
+    box-shadow: 0 8px 0 var(--turf-edge);
+  }
+
+  .square {
+    position: relative;
+    display: grid;
+    place-items: center;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: var(--grass-light);
+    container-type: size;
+  }
+
+  .square.dark { background: var(--grass-dark); }
+  .square:focus-visible { z-index: 1; outline-offset: -3px; }
+
+  .square.top-left     { border-top-left-radius: 10px; }
+  .square.top-right    { border-top-right-radius: 10px; }
+  .square.bottom-left  { border-bottom-left-radius: 10px; }
+  .square.bottom-right { border-bottom-right-radius: 10px; }
+
+  .square.legal::before {
+    content: "";
+    position: absolute;
+    inset: 7%;
+    border-radius: 22%;
+    background: radial-gradient(circle, #fff3b8 0 17%, var(--buttercup) 18%);
+    box-shadow: inset 0 0 0 2px var(--buttercup-deep);
+  }
+
+  @media (hover: hover) {
+    .square.legal:hover::before { inset: 2%; }
+  }
+
+  .square .pond { width: 100%; height: 100%; }
+
+  .square .stamp { grid-area: 1 / 1; width: 88%; height: 88%; }
+
+  .square .number {
+    grid-area: 1 / 1;
+    padding-top: 6%;
+    font-size: 38cqw;
+    font-weight: 800;
+    line-height: 1;
+  }
+
+  .square.stamped .stamp { animation: stamp 260ms ease-out; }
+
+  @keyframes stamp {
+    from { transform: scale(1.7); opacity: 0; }
+    70%  { transform: scale(0.92); opacity: 1; }
+  }
+
+  /* ---------- Horse ---------- */
+
+  .horse {
+    position: absolute;
+    z-index: 2;
+    width: calc(100% / var(--size));
+    height: calc(100% / var(--size));
+    pointer-events: none;
+    container-type: size;
+  }
+
+  .horse svg { position: absolute; inset: -14% -5% 2%; width: 110%; height: 112%; }
+  .horse.faces-left svg { transform: scaleX(-1); }
+  .horse.is-happy { --smile: 1; --stare: 0; }
+
+  /* The race number is HTML so it stays readable when the horse turns round. */
+  .horse .number {
+    position: absolute;
+    top: 62%;
+    left: 37%;
+    transform: translate(-50%, -50%);
+    font-size: 27cqw;
+    font-weight: 800;
+    line-height: 1;
+    color: #fff;
+  }
+
+  .horse.faces-left .number { left: 63%; }
+
+  /* ---------- Route line ---------- */
+
+  .route { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+  .route.is-drawing { stroke-dasharray: 1; animation: draw var(--draw-time, 1500ms) ease-in-out both; }
+
+  /* Darken keeps the stamp numbers readable where the line crosses them. */
+  .board .route-layer { position: absolute; inset: 0; z-index: 1; pointer-events: none; mix-blend-mode: darken; }
+
+  @keyframes draw {
+    from { stroke-dashoffset: 1; }
+    to   { stroke-dashoffset: 0; }
+  }
+
+  /* ---------- Status message ---------- */
+
+  .status {
+    min-height: 54px;
+    display: grid;
+    align-content: center;
+    padding: 6px 14px 3px;
+    border-radius: 14px;
+    text-align: center;
+    text-wrap: balance;
+    background: var(--paper);
+  }
+
+  .status.is-stuck { background: var(--buttercup); font-weight: 700; }
+
+  /* ---------- Dialogs ---------- */
+
+  .dialog {
+    width: min(100vw - 24px, 400px);
+    max-height: calc(100dvh - 24px);
+    padding: 24px 20px 22px;
+    border: 0;
+    border-radius: 24px;
+    color: var(--ink);
+    background: var(--paper);
+    overscroll-behavior: contain;
+  }
+
+  .dialog::backdrop { background: rgb(28 46 74 / 0.55); }
+  .dialog[open] { animation: pop 280ms cubic-bezier(0.3, 1.5, 0.6, 1); }
+  .dialog h2 { font-size: 1.8rem; }
+  .dialog .button { width: 100%; }
+
+  @keyframes pop { from { transform: scale(0.85); opacity: 0; } }
+
+  .help-diagram { display: block; width: min(220px, 34dvh); margin: 16px auto; border-radius: 10px; }
+  .help-list { margin: 0 0 20px; padding-left: 1.2em; display: grid; gap: 8px; }
+  .help-list li::marker { color: var(--berry); }
+
+  .win { text-align: center; }
+  .win .rosette { display: block; width: min(250px, 38dvh); margin: 0 auto 10px; }
+  .win .rosette-frill { transform-origin: 100px 100px; animation: turn 900ms cubic-bezier(0.2, 0.9, 0.3, 1.2); }
+  .win p { margin: 8px 0 18px; color: var(--ink-soft); text-wrap: balance; }
+  .win-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 10px; }
+  .win-actions .button-primary { grid-column: 1 / -1; }
+
+  @keyframes turn { from { transform: rotate(-120deg) scale(0.6); } }
+
+  /* ---------- Laptops and landscape phones ---------- */
+
+  @media (min-width: 820px), (min-width: 600px) and (orientation: landscape) {
+    :root { --board-size: clamp(300px, 100dvh - 72px, min(680px, 56vw)); }
+
+    body { place-items: center; }
+
+    .game {
+      width: auto;
+      max-width: none;
+      padding: 20px;
+      column-gap: clamp(24px, 4vw, 56px);
+      row-gap: 16px;
+      grid-template-columns: auto clamp(250px, 30vw, 360px);
+      grid-template-rows: 1fr auto auto auto auto 1fr;
+      grid-template-areas:
+        "board header"
+        "board levels"
+        "board progress"
+        "board status"
+        "board controls"
+        "board .";
+    }
+
+    .game > * { width: 100%; }
+    .game > .board { width: var(--board-size); }
+    .header { align-self: end; }
+    .levels { grid-template-columns: repeat(3, 1fr); }
+  }
+
+  @media (min-width: 820px) and (min-height: 600px) {
+    .header { flex-direction: column; align-items: flex-start; gap: 4px; }
+    .header h1 { font-size: 2.8rem; }
+    .level { font-size: 1rem; padding-block: 10px 6px; }
+    .level .thumbnail { width: 48px; height: 48px; }
+    .level .badge { left: calc(50% + 14px); width: 26px; height: 26px; }
+    .status { min-height: 84px; font-size: 1.1rem; }
+  }
+
+  @media (orientation: landscape) and (max-height: 599px) {
+    .game { padding-block: 12px; row-gap: 8px; }
+    .header h1 { font-size: 1.4rem; }
+    .level { padding-block: 7px 4px; }
+    .level .thumbnail { display: none; }
+    .level .badge { left: auto; right: 2px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after, ::backdrop { animation: none !important; }
+  }
+</style>
+</head>
+
+<body>
+
+<!-- Shared artwork -->
+<svg hidden>
+  <symbol id="horse" viewBox="0 0 100 100">
+    <path d="M19 52C5 50 1 64 6 82c6-2 14-8 17-20z" fill="#ffe3b0" stroke="#6b3a22" stroke-width="3" stroke-linejoin="round"/>
+    <g fill="#8f5231" stroke="#6b3a22" stroke-width="3">
+      <rect x="25" y="70" width="12" height="25" rx="5"/>
+      <rect x="51" y="70" width="12" height="25" rx="5"/>
+    </g>
+    <g fill="#b87045" stroke="#6b3a22" stroke-width="3" stroke-linejoin="round">
+      <rect x="15" y="70" width="13" height="27" rx="5"/>
+      <rect x="41" y="70" width="13" height="27" rx="5"/>
+      <path d="M12 64c0-13 9-18 20-18h12c1-9 2-15 5-21l22 4 1 30c-3 5-6 7-8 10-1 11-9 14-20 14H31c-12 0-19-7-19-19z"/>
+    </g>
+    <path d="M17 47h36c2 10 1 19-2 26-10 3-22 3-32 0-3-7-4-16-2-26z" fill="#bd2456" stroke="#8c1540" stroke-width="3" stroke-linejoin="round"/>
+    <g stroke="#6b3a22" stroke-width="3" stroke-linejoin="round">
+      <path d="M52 20c-2-8 0-14 3-17 6 3 9 8 10 15z" fill="#b87045"/>
+      <path d="M50 30C50 16 60 11 72 13c13 2 19 11 22 23 3 11-4 19-15 19-6 0-10-1-15-1-9 0-14-9-14-24z" fill="#b87045"/>
+      <path d="M80 34c9-3 16 1 17 9s-4 14-13 14-14-4-14-11 4-10 10-12z" fill="#f3cfa4"/>
+      <path d="M69 5c-10-3-21 3-25 13-4 9-4 20-1 29 7-2 11-7 11-13 5-2 7-6 7-11 7-1 10-8 8-18z" fill="#ffe3b0"/>
+    </g>
+    <ellipse cx="90" cy="42" rx="1.9" ry="2.6" fill="#6b3a22"/>
+    <path d="M80 49c3 3 7 3 10 1" fill="none" stroke="#6b3a22" stroke-width="2.6" stroke-linecap="round"/>
+    <g style="opacity: var(--stare, 1)">
+      <ellipse cx="73" cy="29" rx="4.6" ry="5.8" fill="#1c2e4a"/>
+      <circle cx="74.8" cy="26.6" r="1.9" fill="#fff"/>
+    </g>
+    <path d="M67 31c3-6 9-6 12 0" fill="none" stroke="#1c2e4a" stroke-width="3.4" stroke-linecap="round" style="opacity: var(--smile, 0)"/>
+    <ellipse cx="65" cy="42" rx="4.5" ry="3" fill="#ec8a80"/>
+  </symbol>
+
+  <symbol id="horseshoe" viewBox="0 0 100 100">
+    <path d="M29 89C6 66 7 13 50 13s44 53 21 76" fill="none" stroke="#bd2456" stroke-width="13" stroke-linecap="round"/>
+    <path d="M22 75C9 52 15 13 50 13s41 39 28 62" fill="none" stroke="#fff" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="0 19.5"/>
+  </symbol>
+
+  <symbol id="pond" viewBox="0 0 100 100">
+    <path d="M50 12c24-3 40 11 39 36S74 89 49 88 10 73 11 49 26 15 50 12z" fill="#5bb4e0" stroke="#3b8fbe" stroke-width="4"/>
+    <path d="M24 40c6-6 11-6 16 0s10 6 16 0M46 64c6-6 11-6 16 0s10 6 16 0" fill="none" stroke="#d8f2fd" stroke-width="5" stroke-linecap="round"/>
+  </symbol>
+
+  <symbol id="badge" viewBox="0 0 100 100">
+    <circle cx="50" cy="50" r="46" fill="currentColor" stroke="#fff" stroke-width="8"/>
+    <path d="M29 52l15 15 28-32" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+</svg>
+
+<main class="game">
+  <header class="header">
+    <h1>Knight's Tour</h1>
+    <button class="link-button" id="help-button" type="button">How to play</button>
+  </header>
+
+  <nav class="levels" id="levels" aria-label="Boards"></nav>
+
+  <div class="progress">
+    <h2 id="level-title"></h2>
+    <p>Moves <strong id="move-count">0</strong> of <span id="move-total"></span></p>
+  </div>
+
+  <div class="board" id="board" role="group" aria-label="Chessboard"></div>
+
+  <p class="status" id="status" role="status"></p>
+
+  <div class="controls">
+    <button class="button button-primary" id="undo-button" type="button">Undo</button>
+    <button class="button" id="restart-button" type="button">Restart</button>
+  </div>
+</main>
+
+<dialog class="dialog" id="help-dialog" aria-labelledby="help-title">
+  <h2 id="help-title">Visit every square once</h2>
+  <svg class="help-diagram" id="help-diagram" viewBox="0 0 5 5" role="img"
+       aria-label="A horse in the middle of a board, with the eight squares it can hop to"></svg>
+  <ul class="help-list">
+    <li>The horse moves like a knight in chess: two squares one way, then one to the side.</li>
+    <li>Tap a yellow square to hop there. Each square can only be used once, and ponds are off limits.</li>
+    <li>Corners have the fewest ways in and out, so try to visit them early.</li>
+  </ul>
+  <form method="dialog"><button class="button button-primary">Got it</button></form>
+</dialog>
+
+<dialog class="dialog win" id="win-dialog" aria-labelledby="win-title">
+  <svg class="rosette" id="rosette" viewBox="0 0 200 240" role="img" aria-label="A rosette showing the route you took"></svg>
+  <h2 id="win-title"></h2>
+  <p id="win-text"></p>
+  <div class="win-actions">
+    <button class="button button-primary" id="next-button" type="button">Next board</button>
+    <button class="button" id="replay-button" type="button">Play again</button>
+    <button class="button" id="view-button" type="button">See board</button>
+  </div>
+</dialog>
+
+<script>
+(() => {
+  "use strict";
+
+  // Squares use chess names. Every board can be completed from its start square,
+  // so check that a new or edited layout is solvable before adding it.
+  const LEVELS = [
+    { id: "5x5",     name: "5×5",       size: 5, start: "a1", ponds: [] },
+    { id: "6x6",     name: "6×6",       size: 6, start: "a1", ponds: [] },
+    { id: "8x8",     name: "8×8",       size: 8, start: "a1", ponds: [] },
+    { id: "puddles", name: "Puddles",   size: 6, start: "a1", ponds: ["a2", "b6", "e1", "f5"], bonus: true },
+    { id: "ponds",   name: "Ponds",     size: 7, start: "a1", ponds: ["b4", "d1", "d4", "d7", "f4"], bonus: true },
+    { id: "lake",    name: "Lake",      size: 8, start: "a1", ponds: ["c4", "d4", "d5", "d6", "e3", "e4", "e5", "f5"], bonus: true },
+  ];
+
+  const KNIGHT_HOPS = [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]];
+  const ARROW_STEPS = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
+  const STORAGE_KEY = "knights-tour";
+  const HOP_TIME = 300;
+  const ROUTE_TIME = 1500;
+
+  const $ = (id) => document.getElementById(id);
+  const boardEl = $("board");
+  const statusEl = $("status");
+  const helpDialog = $("help-dialog");
+  const winDialog = $("win-dialog");
+  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+  /* ---------- Saved progress ---------- */
+
+  function loadProgress() {
+    const empty = { results: {}, seenHelp: false };
+    try {
+      return { ...empty, ...JSON.parse(localStorage.getItem(STORAGE_KEY)) };
+    } catch {
+      return empty;
+    }
+  }
+
+  function saveProgress() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+    } catch {
+      // Storage can be blocked in private browsing; the game still works without it.
+    }
+  }
+
+  /* ---------- Board geometry ---------- */
+
+  // Squares are indexed left to right from the top row, so a1 is bottom left.
+  const toIndex = (name, size) => (size - Number(name.slice(1))) * size + name.charCodeAt(0) - 97;
+  const toName = (index, size) => String.fromCharCode(97 + (index % size)) + (size - Math.floor(index / size));
+  const toRowCol = (index, size) => [Math.floor(index / size), index % size];
+  const isOnBoard = (row, col, size) => row >= 0 && col >= 0 && row < size && col < size;
+  const isDark = (row, col, size) => (size - 1 - row + col) % 2 === 0;
+
+  function knightMoves(index, size) {
+    const [row, col] = toRowCol(index, size);
+    return KNIGHT_HOPS
+      .map(([dRow, dCol]) => [row + dRow, col + dCol])
+      .filter(([r, c]) => isOnBoard(r, c, size))
+      .map(([r, c]) => r * size + c);
+  }
+
+  /* ---------- Game state ---------- */
+
+  const saved = loadProgress();
+  const games = LEVELS.map(newGame);
+  let levelIndex = Math.max(0, LEVELS.findIndex(({ id }) => !saved.results[id]));
+  let squareEls = [];
+  let horseEl;
+  let winTimer;
+
+  function newGame(level) {
+    return {
+      path: [toIndex(level.start, level.size)],
+      ponds: new Set(level.ponds.map((name) => toIndex(name, level.size))),
+      undos: 0,
+      beforeRestart: null,
+    };
+  }
+
+  const currentLevel = () => LEVELS[levelIndex];
+  const currentGame = () => games[levelIndex];
+  const horseSquare = () => currentGame().path.at(-1);
+  const squareCount = () => currentLevel().size ** 2 - currentGame().ponds.size;
+  const isComplete = () => currentGame().path.length === squareCount();
+
+  function legalMoves() {
+    const { path, ponds } = currentGame();
+    return knightMoves(horseSquare(), currentLevel().size)
+      .filter((index) => !path.includes(index) && !ponds.has(index));
+  }
+
+  /* ---------- Player actions ---------- */
+
+  function chooseSquare(index) {
+    if (isComplete()) return;
+    if (!legalMoves().includes(index)) {
+      explainIllegalMove(index);
+      return;
+    }
+
+    const from = horseSquare();
+    currentGame().path.push(index);
+    currentGame().beforeRestart = null;
+    render({ stampedIndex: from });
+    animateHop(from, index);
+
+    if (isComplete()) finishLevel();
+    else if (legalMoves().length === 0) shakeHorse();
+  }
+
+  function undo() {
+    const game = currentGame();
+    if (game.beforeRestart) {
+      games[levelIndex] = game.beforeRestart;
+      render();
+      return;
+    }
+
+    const from = game.path.pop();
+    game.undos += 1;
+    render();
+    animateHop(from, horseSquare());
+  }
+
+  // An unfinished run is kept so that an accidental restart can be undone.
+  function restart() {
+    const previous = currentGame();
+    const keepPrevious = !isComplete();
+    clearTimeout(winTimer);
+    games[levelIndex] = newGame(currentLevel());
+    if (keepPrevious) games[levelIndex].beforeRestart = previous;
+    render();
+  }
+
+  function selectLevel(index) {
+    clearTimeout(winTimer);
+    levelIndex = index;
+    buildBoard();
+    render();
+  }
+
+  function finishLevel() {
+    const { id } = currentLevel();
+    const isClearRound = currentGame().undos === 0;
+    if (isClearRound || !saved.results[id]) saved.results[id] = isClearRound ? "clear" : "complete";
+    saveProgress();
+    renderLevels();
+
+    const delay = reducedMotion.matches ? 400 : HOP_TIME + ROUTE_TIME + 300;
+    winTimer = setTimeout(showWinDialog, delay);
+  }
+
+  /* ---------- Rendering ---------- */
+
+  function thumbnail({ size, ponds }) {
+    return `<svg class="thumbnail" viewBox="0 0 ${size} ${size}" aria-hidden="true">${checkerboard(size, ponds)}</svg>`;
+  }
+
+  function checkerboard(size, ponds = []) {
+    const pondIndexes = ponds.map((name) => toIndex(name, size));
+    return Array.from({ length: size ** 2 }, (_, index) => {
+      const [row, col] = toRowCol(index, size);
+      const grass = isDark(row, col, size) ? "var(--grass-dark)" : "var(--grass-light)";
+      const fill = pondIndexes.includes(index) ? "var(--water)" : grass;
+      return `<rect x="${col}" y="${row}" width="1.02" height="1.02" fill="${fill}"/>`;
+    }).join("");
+  }
+
+  function routePoints() {
+    const { size } = currentLevel();
+    return currentGame().path
+      .map((index) => toRowCol(index, size))
+      .map(([row, col]) => `${col + 0.5},${row + 0.5}`)
+      .join(" ");
+  }
+
+  function renderLevels() {
+    $("levels").innerHTML = LEVELS.map((level, index) => {
+      const result = saved.results[level.id];
+      const colour = result === "clear" ? "#a87400" : "var(--berry)";
+      const badge = result ? `<svg class="badge" style="color: ${colour}" aria-hidden="true"><use href="#badge"/></svg>` : "";
+      const label = `${level.bonus ? "Bonus board, " : ""}${level.name}${result ? ", completed" : ""}`;
+      return `
+        <button class="level" type="button" data-level="${index}" aria-label="${label}" aria-pressed="${index === levelIndex}">
+          ${thumbnail(level)}${badge}<span>${level.name}</span>
+        </button>`;
+    }).join("");
+  }
+
+  function buildBoard() {
+    const { size } = currentLevel();
+    boardEl.style.setProperty("--size", size);
+    boardEl.replaceChildren();
+
+    squareEls = Array.from({ length: size ** 2 }, (_, index) => {
+      const [row, col] = toRowCol(index, size);
+      const square = document.createElement("button");
+      square.type = "button";
+      square.dataset.index = index;
+      square.className = "square";
+      square.classList.toggle("dark", isDark(row, col, size));
+      square.classList.toggle("top-left", row === 0 && col === 0);
+      square.classList.toggle("top-right", row === 0 && col === size - 1);
+      square.classList.toggle("bottom-left", row === size - 1 && col === 0);
+      square.classList.toggle("bottom-right", row === size - 1 && col === size - 1);
+      return square;
+    });
+
+    horseEl = document.createElement("div");
+    horseEl.className = "horse";
+    horseEl.innerHTML = `<svg aria-hidden="true"><use href="#horse"/></svg><span class="number" aria-hidden="true"></span>`;
+    boardEl.append(...squareEls, horseEl);
+  }
+
+  function render({ stampedIndex } = {}) {
+    const level = currentLevel();
+    const { path, undos, beforeRestart } = currentGame();
+    const complete = isComplete();
+
+    $("level-title").textContent = level.bonus ? `Bonus: ${level.name}` : `${level.name} board`;
+    $("move-count").textContent = path.length - 1;
+    $("move-total").textContent = squareCount() - 1;
+    $("undo-button").disabled = complete || (path.length === 1 && !beforeRestart);
+    $("restart-button").disabled = path.length === 1;
+
+    renderLevels();
+    renderSquares(stampedIndex);
+    renderHorse();
+    renderRoute(complete, stampedIndex !== undefined);
+    renderStatus();
+  }
+
+  function renderSquares(stampedIndex) {
+    const { size } = currentLevel();
+    const { path, ponds } = currentGame();
+    const moves = legalMoves();
+    const horseIndex = horseSquare();
+
+    squareEls.forEach((square, index) => {
+      const visit = path.indexOf(index) + 1;
+      const isHorse = index === horseIndex;
+      const isPond = ponds.has(index);
+      const isLegal = moves.includes(index);
+
+      square.classList.toggle("legal", isLegal);
+      square.classList.toggle("stamped", index === stampedIndex);
+      square.tabIndex = isHorse ? 0 : -1;
+
+      if (isPond) {
+        square.innerHTML = `<svg class="pond" aria-hidden="true"><use href="#pond"/></svg>`;
+      } else if (visit && !isHorse) {
+        square.innerHTML = `<svg class="stamp" aria-hidden="true"><use href="#horseshoe"/></svg><span class="number">${visit}</span>`;
+      } else {
+        square.replaceChildren();
+      }
+
+      const state = (isHorse && `horse, stop ${visit}`) || (isPond && "pond") || (visit && `visited, stop ${visit}`)
+        || (isLegal && "legal move") || "empty";
+      square.setAttribute("aria-label", `${toName(index, size)}, ${state}`);
+    });
+  }
+
+  function renderHorse() {
+    const { size } = currentLevel();
+    const { path } = currentGame();
+    const [row, col] = toRowCol(horseSquare(), size);
+    const previousCol = path.length > 1 ? path.at(-2) % size : -1;
+
+    horseEl.style.left = `${(col / size) * 100}%`;
+    horseEl.style.top = `${(row / size) * 100}%`;
+    horseEl.classList.toggle("faces-left", previousCol > col);
+    horseEl.classList.toggle("is-happy", isComplete());
+    horseEl.querySelector(".number").textContent = path.length;
+  }
+
+  function renderRoute(complete, animate) {
+    boardEl.querySelector(".route-layer")?.remove();
+    if (!complete) return;
+
+    const { size } = currentLevel();
+    horseEl.insertAdjacentHTML("beforebegin", `
+      <svg class="route-layer" viewBox="0 0 ${size} ${size}" aria-hidden="true">
+        <polyline class="route ${animate ? "is-drawing" : ""}" points="${routePoints()}" pathLength="1"
+          stroke="#5a963c" stroke-width="0.08" style="--draw-time: ${ROUTE_TIME}ms; animation-delay: ${HOP_TIME}ms"/>
+      </svg>`);
+  }
+
+  function renderStatus() {
+    const { path, beforeRestart } = currentGame();
+    const left = squareCount() - path.length;
+    const stuck = left > 0 && legalMoves().length === 0;
+    const squares = `${left} ${left === 1 ? "square" : "squares"}`;
+
+    let message = `${squares} to go.`;
+    if (left === 0) message = "Tour complete! You visited every square.";
+    else if (stuck) message = `Stuck with ${squares} left! Undo a few moves and try another way round.`;
+    else if (beforeRestart) message = "Fresh start. Changed your mind? Undo brings your last run back.";
+    else if (path.length === 1) message = "Tap a yellow square to hop there. Visit every square once.";
+
+    statusEl.textContent = message;
+    statusEl.classList.toggle("is-stuck", stuck);
+  }
+
+  function explainIllegalMove(index) {
+    if (legalMoves().length === 0) {
+      shakeHorse();
+      return;
+    }
+    if (index === horseSquare()) return;
+
+    const { path, ponds } = currentGame();
+    if (ponds.has(index)) statusEl.textContent = "That's a pond. The horse can jump over it, but can't land there.";
+    else if (path.includes(index)) statusEl.textContent = "You've already visited that square. Pick a yellow one.";
+    else statusEl.textContent = "Too far off! The horse goes two squares one way, then one to the side.";
+    shakeHorse();
+  }
+
+  /* ---------- Horse animation ---------- */
+
+  function animateHop(from, to) {
+    if (reducedMotion.matches) return;
+    const { size } = currentLevel();
+    const [fromRow, fromCol] = toRowCol(from, size);
+    const [toRow, toCol] = toRowCol(to, size);
+    const x = (fromCol - toCol) * 100;
+    const y = (fromRow - toRow) * 100;
+
+    horseEl.animate([
+      { transform: `translate(${x}%, ${y}%)` },
+      { transform: `translate(${x / 2}%, ${y / 2 - 55}%) scale(1.18)`, offset: 0.5 },
+      { transform: "translate(0, 0) scale(1.06, 0.88)", offset: 0.86 },
+      { transform: "none" },
+    ], { duration: HOP_TIME, easing: "ease-in-out" });
+  }
+
+  function shakeHorse() {
+    if (reducedMotion.matches) return;
+    const turns = [0, -9, 9, -6, 6, 0].map((degrees) => ({ transform: `rotate(${degrees}deg)` }));
+    horseEl.animate(turns, { duration: 380, composite: "add" });
+  }
+
+  /* ---------- Dialogs ---------- */
+
+  function buildHelpDiagram() {
+    const size = 5;
+    const centre = toIndex("c3", size);
+    const targets = knightMoves(centre, size).map((index) => {
+      const [row, col] = toRowCol(index, size);
+      return `<rect x="${col + 0.08}" y="${row + 0.08}" width="0.84" height="0.84" rx="0.2"
+        fill="var(--buttercup)" stroke="var(--buttercup-deep)" stroke-width="0.05"/>`;
+    }).join("");
+
+    $("help-diagram").innerHTML = `
+      ${checkerboard(size)}${targets}
+      <path d="M2.5 2.5V0.5H3.3" fill="none" stroke="var(--ink)" stroke-width="0.12" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M3.2 0.28L3.5 0.5L3.2 0.72" fill="none" stroke="var(--ink)" stroke-width="0.12" stroke-linecap="round" stroke-linejoin="round"/>
+      <use href="#horse" x="1.95" y="1.88" width="1.1" height="1.1"/>`;
+  }
+
+  function drawRosette(isClearRound) {
+    const { size } = currentLevel();
+    const [main, deep] = isClearRound ? ["var(--buttercup)", "var(--buttercup-deep)"] : ["#e0527f", "var(--berry)"];
+    const petals = Array.from({ length: 18 }, (_, i) =>
+      `<circle cx="100" cy="22" r="16" fill="${i % 2 ? main : deep}" transform="rotate(${i * 20} 100 100)"/>`).join("");
+    const boardWidth = 124;
+    const offset = 100 - boardWidth / 2;
+
+    $("rosette").innerHTML = `
+      <path d="M68 150L48 232L72 220L88 238L104 160Z" fill="${deep}"/>
+      <path d="M132 150L152 232L128 220L112 238L96 160Z" fill="${main}"/>
+      <g class="rosette-frill">${petals}</g>
+      <circle cx="100" cy="100" r="78" fill="#fff" stroke="${deep}" stroke-width="4"/>
+      <g transform="translate(${offset} ${offset}) scale(${boardWidth / size})">
+        <polyline class="route is-drawing" points="${routePoints()}" pathLength="1"
+          stroke="var(--ink)" stroke-width="${0.018 * size}" style="animation-delay: 300ms"/>
+      </g>`;
+  }
+
+  // The next unfinished board, wrapping round to the first. Returns -1 when all are done.
+  function nextLevelIndex() {
+    const order = LEVELS.map((_, step) => (levelIndex + step + 1) % LEVELS.length);
+    return order.find((index) => !saved.results[LEVELS[index].id]) ?? -1;
+  }
+
+  function showWinDialog() {
+    const { undos, path } = currentGame();
+    const isClearRound = undos === 0;
+    const isAllDone = nextLevelIndex() === -1;
+    const undoText = isClearRound ? "without a single undo" : `with ${undos} ${undos === 1 ? "undo" : "undos"}`;
+
+    $("win-title").textContent = isClearRound ? "Clear round!" : "Tour complete!";
+    $("win-text").textContent = `${path.length} squares in ${path.length - 1} moves, ${undoText}. `
+      + (isAllDone ? "That's every board finished!" : "Your rosette shows the route you took.");
+    $("next-button").hidden = isAllDone;
+    drawRosette(isClearRound);
+    winDialog.showModal();
+  }
+
+  /* ---------- Events ---------- */
+
+  boardEl.addEventListener("click", (event) => {
+    const square = event.target.closest(".square");
+    if (square) chooseSquare(Number(square.dataset.index));
+  });
+
+  boardEl.addEventListener("keydown", (event) => {
+    const step = ARROW_STEPS[event.key];
+    const square = event.target.closest(".square");
+    if (!step || !square) return;
+
+    event.preventDefault();
+    const { size } = currentLevel();
+    const [row, col] = toRowCol(Number(square.dataset.index), size);
+    const [nextRow, nextCol] = [row + step[0], col + step[1]];
+    if (isOnBoard(nextRow, nextCol, size)) squareEls[nextRow * size + nextCol].focus();
+  });
+
+  $("levels").addEventListener("click", (event) => {
+    const button = event.target.closest(".level");
+    if (!button) return;
+    const index = Number(button.dataset.level);
+    selectLevel(index);
+    $("levels").children[index].focus({ preventScroll: true });
+  });
+
+  $("undo-button").addEventListener("click", undo);
+  $("restart-button").addEventListener("click", restart);
+  $("help-button").addEventListener("click", () => helpDialog.showModal());
+
+  $("next-button").addEventListener("click", () => {
+    winDialog.close();
+    selectLevel(nextLevelIndex());
+  });
+  $("replay-button").addEventListener("click", () => {
+    winDialog.close();
+    restart();
+  });
+  $("view-button").addEventListener("click", () => winDialog.close());
+
+  helpDialog.addEventListener("close", () => {
+    saved.seenHelp = true;
+    saveProgress();
+  });
+
+  /* ---------- Start ---------- */
+
+  buildHelpDiagram();
+  selectLevel(levelIndex);
+  if (!saved.seenHelp) helpDialog.showModal();
+})();
+</script>
+</body>
+</html>
